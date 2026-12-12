@@ -1,5 +1,15 @@
 # SIS
 
+```
+Android apps are not my area of expertise. This is a bunch of modifications and bugfix attempts.
+-> do not interpret this fork as meticulously engineered production software
+                                                                 (or do so at your own peril)
+```
+
+## Changes in this fork
+
+<!-- Fork changes are listed in chronological order by their respective commits. -->
+
 <img src="website-assets/icon.svg" width=80 align="right">
 
 This is a basic Android app, which loads [the website of SIS CUNI](https://is.cuni.cz/studium/) (using [WebView](https://developer.android.com/reference/android/webkit/WebView.html)) and injects custom styles and scripts to make the website more mobile- and user-friendly.
