@@ -20,4 +20,6 @@
     <string name="button_browser_description">Otevřít v prohlížeči</string>
     <string name="button_refresh_description">Znovu načíst</string>
     <string name="downloading_file">Stahování…</string>
+    <string name="no_app_for_link">Žádná aplikace nedokáže tento odkaz otevřít.</string>
+    <string name="download_failed">Soubor se nepodařilo stáhnout.</string>
 </resources>

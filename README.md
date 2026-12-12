@@ -9,6 +9,7 @@ Android apps are not my area of expertise. This is a bunch of modifications and 
 ## Changes in this fork
 
 - Modernize the Android build toolchain to Gradle 8.13 (pinned wrapper checksum, executable `gradlew`), Android Gradle Plugin 8.13.0, Kotlin 2.2.10, Java 17 bytecode, `compileSdk`/`targetSdk` 36, and current AndroidX dependencies, with optional property/environment overrides for `applicationId`, version metadata, and release signing.
+- Handle Android 15+ edge-to-edge system bar, display cutout, and IME insets; migrate back navigation to `OnBackPressedDispatcher`; and guard external link intents and downloads against missing handler apps or failed requests.
 
 <img src="website-assets/icon.svg" width=80 align="right">
 
