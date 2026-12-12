@@ -62,21 +62,25 @@ class MainActivity : AppCompatActivity() {
                 refreshLayout.isRefreshing = true
             }
 
-            addPageIdentifiersToBody(view, url)
+            if (isSisUrl(url)) {
+                addPageIdentifiersToBody(view, url)
 
-            resources.openRawResource(R.raw.script0)
-                .use { ins -> view.evaluateJavascript(readFileToString(ins), null) }
+                resources.openRawResource(R.raw.script0)
+                    .use { ins -> view.evaluateJavascript(readFileToString(ins), null) }
+            }
         }
 
         override fun onPageFinished(view: WebView, url: String) {
             super.onPageFinished(view, url)
 
-            addPageIdentifiersToBody(view, url)
+            if (isSisUrl(url)) {
+                addPageIdentifiersToBody(view, url)
 
-            resources.openRawResource(R.raw.script0)
-                .use { ins -> view.evaluateJavascript(readFileToString(ins), null) }
-            resources.openRawResource(R.raw.script1)
-                .use { ins -> view.evaluateJavascript(readFileToString(ins), null) }
+                resources.openRawResource(R.raw.script0)
+                    .use { ins -> view.evaluateJavascript(readFileToString(ins), null) }
+                resources.openRawResource(R.raw.script1)
+                    .use { ins -> view.evaluateJavascript(readFileToString(ins), null) }
+            }
 
             pageFinished = true
             onPageLoaded(view)

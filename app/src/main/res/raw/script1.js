@@ -2,15 +2,20 @@
   'use strict';
 
   function scrollActiveMenuIntoView() {
-  	let active = document.getElementsByClassName("menu_a")
-		for (let i = 0; i < active.length; i++) {
-      active[i].scrollIntoView(false)
+    const active = document.getElementsByClassName("menu_a");
+    for (let i = 0; i < active.length; i++) {
+      active[i].scrollIntoView(false);
     }
   }
 
   scrollActiveMenuIntoView();
 
-  document.querySelector("#flogin #login").placeholder = "Login";
-  document.querySelector("#flogin #heslo").placeholder = "Password";
-
+  const loginInput = document.querySelector("#flogin #login");
+  if (loginInput) {
+    loginInput.placeholder = "Login";
+  }
+  const passwordInput = document.querySelector("#flogin #heslo");
+  if (passwordInput) {
+    passwordInput.placeholder = "Password";
+  }
 })();

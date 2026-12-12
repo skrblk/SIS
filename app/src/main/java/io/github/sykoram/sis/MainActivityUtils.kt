@@ -6,48 +6,81 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import java.io.InputStream
-import java.lang.Exception
+import java.net.URI
+import java.net.URISyntaxException
 import java.net.URLConnection
-import java.util.*
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.util.Locale
+import java.util.Scanner
 
-fun isUrlAllowed(url: Uri): Boolean {
-    val allowedSchemes = listOf("http", "https")
-    if (!allowedSchemes.contains(url.scheme)) {
+private val SIS_HOSTS = setOf("is.cuni.cz", "www.is.cuni.cz")
+private val AUTH_HOSTS = setOf("idp.cuni.cz", "ldapuser.cuni.cz", "cas.cuni.cz")
+private val SAFE_CLASS_TOKEN = Regex("^[A-Za-z0-9_-]+$")
+
+fun isUrlAllowed(url: Uri): Boolean = isUrlAllowed(url.scheme, url.host, url.path)
+
+internal fun isUrlAllowed(scheme: String?, host: String?, path: String?): Boolean {
+    val normalizedScheme = scheme?.lowercase(Locale.ROOT) ?: return false
+    if (normalizedScheme != "http" && normalizedScheme != "https") {
         return false
     }
 
-    val allowedBeginnings = listOf("is.cuni.cz/studium", "idp.cuni.cz", "ldapuser.cuni.cz", "cas.cuni.cz")
-    val disallowedBeginnings = listOf("is.cuni.cz/studium/v4")
-    val hostAndPath = url.host + url.path
-    var allowed = false
-    for (bgn in allowedBeginnings) {
-        if (hostAndPath.startsWith(bgn)) {
-            allowed = true
-            break
-        }
+    val normalizedHost = host?.lowercase(Locale.ROOT) ?: return false
+    if (normalizedHost in AUTH_HOSTS) {
+        return true
     }
-    if (allowed) {
-        for (bgn in disallowedBeginnings) {
-            if (hostAndPath.startsWith(bgn)) {
-                allowed = false
-                break
-            }
-        }
+    return isSisHostAndPath(normalizedHost, path)
+}
+
+fun isSisUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) {
+        return false
     }
-    return allowed
+    return try {
+        val uri = URI(url)
+        val normalizedScheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+        if (normalizedScheme != "http" && normalizedScheme != "https") {
+            return false
+        }
+        isSisHostAndPath(uri.host?.lowercase(Locale.ROOT), uri.path)
+    } catch (_: URISyntaxException) {
+        false
+    }
+}
+
+private fun isSisHostAndPath(normalizedHost: String?, path: String?): Boolean {
+    if (normalizedHost == null || normalizedHost !in SIS_HOSTS) {
+        return false
+    }
+    val normalizedPath = path.orEmpty()
+    val inStudium = normalizedPath == "/studium" || normalizedPath.startsWith("/studium/")
+    if (!inStudium) {
+        return false
+    }
+    val inV4 = normalizedPath == "/studium/v4" || normalizedPath.startsWith("/studium/v4/")
+    return !inV4
 }
 
 fun readFileToString(ins: InputStream?): String {
-    val s = Scanner(ins).useDelimiter("\\A")
+    if (ins == null) return ""
+    val s = Scanner(ins, StandardCharsets.UTF_8.name()).useDelimiter("\\A")
     return if (s.hasNext()) s.next() else ""
 }
 
 /*
-    Adds page identifiers to body as classes.
+    Adds page identifiers to body as classes idempotently once document.body exists.
  */
 fun addPageIdentifiersToBody(view: WebView, url: String) {
-    val classes = getPageIdentifiers(url).joinToString(" ", " ")
-    view.evaluateJavascript("document.body.className += '$classes';", null)
+    val script = buildAddClassesScript(getPageIdentifiers(url)) ?: return
+    view.evaluateJavascript(script, null)
+}
+
+internal fun buildAddClassesScript(identifiers: List<String>): String? {
+    val safe = identifiers.filter { SAFE_CLASS_TOKEN.matches(it) }.distinct()
+    if (safe.isEmpty()) return null
+    val args = safe.joinToString(",") { "'$it'" }
+    return "if (document.body) { document.body.classList.add($args); }"
 }
 
 /*
@@ -56,25 +89,51 @@ fun addPageIdentifiersToBody(view: WebView, url: String) {
     Examples:
         https://is.cuni.cz/studium/index.php?id=...&tid=& -> [index]
         https://is.cuni.cz/studium/predm_st2/index.php?id=...&tid=&KEY=... -> [predm_st2]
-        https://is.cuni.cz/studium/predmety/index.php?id=...&tid=&do=prohl -> [predmety prohl]
-        https://is.cuni.cz/studium/omne/index.php?id=...&tid=&do=email&doe=email_detail&mail_id=...&arch=0 -> [omne email email_detail]
+        https://is.cuni.cz/studium/predmety/index.php?id=...&tid=&do=prohl -> [predmety, prohl]
+        https://is.cuni.cz/studium/omne/index.php?id=...&tid=&do=email&doe=email_detail&mail_id=...&arch=0 -> [omne, email, email_detail]
  */
 fun getPageIdentifiers(url: String): List<String> {
-    val uri = Uri.parse(url)
-    val host = uri.host
-    val path = uri.path
-    val doParam = uri.getQueryParameter("do")
-    val doeParam = uri.getQueryParameter("doe")
-
-    if (host == "is.cuni.cz" && path!!.startsWith("/studium")) {
-        val ids = path.replaceFirst("^/studium(/eng)?/?".toRegex(), "")
-                .replaceFirst("(/index)?\\.php$".toRegex(), "")
-                .split("/")
-                .toList()
-        return listOf(ids, listOfNotNull(doParam, doeParam)).flatten() // concat lists
+    if (!isSisUrl(url)) {
+        return emptyList()
     }
+    val uri = try {
+        URI(url)
+    } catch (_: URISyntaxException) {
+        return emptyList()
+    }
+    val path = uri.path ?: return emptyList()
+    val ids = path.replaceFirst("^/studium(/eng)?/?".toRegex(), "")
+        .replaceFirst("(/index)?\\.php$".toRegex(), "")
+        .split("/")
+        .filter { it.isNotBlank() }
 
-    return emptyList()
+    val params = parseQueryParams(uri.rawQuery)
+    val doParam = params["do"]
+    val doeParam = params["doe"]
+
+    return (ids + listOfNotNull(doParam, doeParam))
+        .filter { SAFE_CLASS_TOKEN.matches(it) }
+}
+
+private fun parseQueryParams(rawQuery: String?): Map<String, String> {
+    if (rawQuery.isNullOrEmpty()) return emptyMap()
+    val result = LinkedHashMap<String, String>()
+    for (pair in rawQuery.split('&')) {
+        if (pair.isEmpty()) continue
+        val idx = pair.indexOf('=')
+        val rawKey = if (idx >= 0) pair.substring(0, idx) else pair
+        val rawVal = if (idx >= 0) pair.substring(idx + 1) else ""
+        try {
+            val key = URLDecoder.decode(rawKey, StandardCharsets.UTF_8.name())
+            val value = URLDecoder.decode(rawVal, StandardCharsets.UTF_8.name())
+            if (key.isNotEmpty() && !result.containsKey(key)) {
+                result[key] = value
+            }
+        } catch (_: IllegalArgumentException) {
+            // Skip malformed percent-encoding
+        }
+    }
+    return result
 }
 
 val fromAssetsReplacements = mapOf(
@@ -187,16 +246,17 @@ val fromAssetsReplacements = mapOf(
 )
 
 fun replaceRequestWithAssets(request: WebResourceRequest, assets: AssetManager): WebResourceResponse? {
-    val file = request.url.lastPathSegment
-
-    if (fromAssetsReplacements.containsKey(file)) {
-        val newFile = fromAssetsReplacements[file]!!
-        try {
-            return WebResourceResponse(URLConnection.guessContentTypeFromName(newFile), "", assets.open(newFile))
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+    val host = request.url.host?.lowercase(Locale.ROOT) ?: return null
+    if (host !in SIS_HOSTS) {
+        return null
     }
+    val file = request.url.lastPathSegment ?: return null
 
-    return null
+    val newFile = fromAssetsReplacements[file] ?: return null
+    return try {
+        WebResourceResponse(URLConnection.guessContentTypeFromName(newFile), "", assets.open(newFile))
+    } catch (e: Exception) {
+        e.printStackTrace()
+        null
+    }
 }

@@ -674,6 +674,9 @@
 	`;
 
     function addViewportMeta() {
+        if (!document.head || document.querySelector('meta[name="viewport"]')) {
+            return;
+        }
         let meta = document.createElement("meta");
         meta.setAttribute("name", "viewport");
         meta.setAttribute("content", "width=device-width, initial-scale=1, minimum-scale=1");
@@ -681,9 +684,13 @@
     }
 
     function addCustomStyle() {
+        if (!document.head || document.querySelector('style.custom[data-sis-app="1"]')) {
+            return;
+        }
         let styleEl = document.createElement("style");
         styleEl.setAttribute("type", "text/css");
         styleEl.setAttribute("class", "custom");
+        styleEl.setAttribute("data-sis-app", "1");
         styleEl.appendChild(document.createTextNode(cssReset + main + pageSpecific));
         document.head.appendChild(styleEl);
     }
