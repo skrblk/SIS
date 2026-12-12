@@ -1,45 +1,79 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
 }
-apply plugin: 'kotlin-android'
+
+def propOrEnv = { String propName, String envName ->
+    project.findProperty(propName)?.toString() ?: System.getenv(envName)
+}
+
+def releaseStoreFilePath = propOrEnv('sisReleaseStoreFile', 'SIS_RELEASE_STORE_FILE')
+def releaseStorePassword = propOrEnv('sisReleaseStorePassword', 'SIS_RELEASE_STORE_PASSWORD')
+def releaseKeyAlias = propOrEnv('sisReleaseKeyAlias', 'SIS_RELEASE_KEY_ALIAS')
+def releaseKeyPassword = propOrEnv('sisReleaseKeyPassword', 'SIS_RELEASE_KEY_PASSWORD')
+def hasReleaseSigning = releaseStoreFilePath && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
 
 android {
-    compileSdk 34
+    namespace 'io.github.sykoram.sis'
+    compileSdk 36
 
     defaultConfig {
-        applicationId 'io.github.sykoram.sis'
+        applicationId propOrEnv('sisApplicationId', 'SIS_APPLICATION_ID') ?: 'io.github.sykoram.sis'
         minSdk 21
-        targetSdk 34
+        targetSdk 36
 
         // DON'T FORGET TO CHANGE BOTH!
-        versionCode 10900
-        versionName "1.9.0"
+        versionCode((propOrEnv('sisVersionCode', 'SIS_VERSION_CODE') ?: '10900').toInteger())
+        versionName propOrEnv('sisVersionName', 'SIS_VERSION_NAME') ?: '1.9.0'
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseStoreFilePath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
         }
     }
+
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
-    namespace 'io.github.sykoram.sis'
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
 }
 
 dependencies {
-
-    implementation 'androidx.appcompat:appcompat:1.3.1'
-    implementation 'com.google.android.material:material:1.4.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.1.0'
+    implementation 'androidx.activity:activity-ktx:1.10.1'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
+    implementation 'androidx.core:core-ktx:1.15.0'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
-    testImplementation 'junit:junit:4.+'
-    androidTestImplementation 'androidx.test.ext:junit:1.1.3'
-    androidTestImplementation 'androidx.test.espresso:espresso-core:3.4.0'
-    implementation "androidx.core:core-ktx:1.6.0"
-    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
+    implementation 'com.google.android.material:material:1.12.0'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
 }
